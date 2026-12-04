@@ -16,3 +16,9 @@ def test_version(monkeypatch):
     response = client.get("/version")
     assert response.status_code == 200
     assert response.json() == {"version": "1.2.3"}
+
+
+def test_hello():
+    response = client.get("/hello")
+    assert response.status_code == 200
+    assert response.json() == {"message": "hello from ci-demo"}
