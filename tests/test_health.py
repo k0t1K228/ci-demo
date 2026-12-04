@@ -22,3 +22,11 @@ def test_hello():
     response = client.get("/hello")
     assert response.status_code == 200
     assert response.json() == {"message": "hello from ci-demo"}
+
+
+def test_metrics():
+    client.get("/health")
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert "http_requests_total" in response.text
+    assert "app_info" in response.text
