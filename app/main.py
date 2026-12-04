@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 
 app = FastAPI()
@@ -10,4 +12,4 @@ def health():
 
 @app.get("/version")
 def version():
-    return {"version": "0.1.0"}
+    return {"version": os.getenv("APP_VERSION", "dev")}

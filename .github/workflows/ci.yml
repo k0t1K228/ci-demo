@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -41,10 +42,19 @@ jobs:
 
       - name: Build image
         run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            EXTRA_TAG="$IMAGE:$VERSION"
+          else
+            VERSION="main-${GITHUB_SHA::7}"
+            EXTRA_TAG="$IMAGE:latest"
+          fi
           docker build --pull \
+            --build-arg APP_VERSION="$VERSION" \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.version=$VERSION" \
             -t "$IMAGE:${GITHUB_SHA}" \
-            -t "$IMAGE:latest" .
+            -t "$EXTRA_TAG" .
 
       - name: Scan image with Trivy
         run: |
