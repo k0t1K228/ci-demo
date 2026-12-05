@@ -117,5 +117,27 @@ docker-compose.yml            app + watchtower + prometheus + alertmanager + gra
 prometheus/                   конфиг Prometheus и правила алертов
 alertmanager/                 шаблон конфига Alertmanager (секреты не в git)
 grafana/                      источник данных и дашборд
+infra/                        Ansible: подготовка сервера и деплой стека
 .github/workflows/ci.yml      конвейер
 ```
+
+## Развёртывание на сервере (Ansible)
+
+Папка `infra/` описывает сервер кодом: playbook ставит Docker, копирует файлы стека и запускает контейнеры. Секреты (токен Telegram-бота и chat id) хранятся в зашифрованном файле `infra/group_vars/all/vault.yml`.
+
+Нужны: Ansible, SSH-доступ к серверу с Ubuntu 24.04 (пользователь с sudo без пароля) и пароль от Vault.
+
+1. Укажите сервер в `infra/inventory.ini`.
+2. Положите пароль от хранилища в `infra/.vault_pass` (файл не попадает в git).
+3. Запустите:
+
+   ```bash
+   cd infra
+   ansible-playbook site.yml
+   ```
+
+Повторный запуск безопасен: если сервер уже в нужном состоянии, ничего не меняется. Мониторинг перезапускается только при изменении конфигов. Образ приложения обновляет Watchtower, а не Ansible.
+
+Чтобы использовать свои секреты, создайте `infra/group_vars/all/vault.yml` с переменными `telegram_bot_token` и `telegram_chat_id` и зашифруйте его командой `ansible-vault encrypt`.
+
+Вместо VPS в лаборатории используется локальная виртуальная машина QEMU (Ubuntu 24.04 cloud image, вход по SSH-ключу, порт 2222 на localhost).
