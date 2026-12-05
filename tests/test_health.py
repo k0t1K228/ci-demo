@@ -30,3 +30,10 @@ def test_metrics():
     assert response.status_code == 200
     assert "http_requests_total" in response.text
     assert "app_info" in response.text
+
+
+def test_hello_greeting(monkeypatch):
+    monkeypatch.setenv("GREETING", "hi from config")
+    response = client.get("/hello")
+    assert response.status_code == 200
+    assert response.json() == {"message": "hi from config"}

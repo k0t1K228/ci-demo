@@ -25,4 +25,4 @@ def version():
 
 @app.get("/hello")
 def hello():
-    return {"message": "hello from ci-demo"}
+    return {"message": os.getenv("GREETING", "hello from ci-demo")}
