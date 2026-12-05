@@ -71,3 +71,26 @@ jobs:
 
       - name: Push image
         run: docker push --all-tags "$IMAGE"
+
+  validate-configs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate Prometheus config and alert rules
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:latest check config /etc/prometheus/prometheus.yml
+
+      - name: Validate Alertmanager config template
+        run: |
+          mkdir amcheck
+          cp alertmanager/alertmanager.yml.example amcheck/alertmanager.yml
+          touch amcheck/telegram_token
+          docker run --rm --entrypoint amtool \
+            -v "$PWD/amcheck:/etc/alertmanager:ro" \
+            prom/alertmanager:latest check-config /etc/alertmanager/alertmanager.yml
+
+      - name: Validate docker-compose file
+        run: docker compose config --quiet
