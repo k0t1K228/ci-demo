@@ -2,3 +2,5 @@
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+alertmanager/telegram_token
+alertmanager/alertmanager.yml
