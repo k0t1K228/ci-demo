@@ -1,0 +1,11 @@
+groups:
+  - name: ci-demo
+    rules:
+      - alert: AppDown
+        expr: up{job="ci-demo"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ci-demo is unreachable"
+          description: "Prometheus could not scrape {{ $labels.instance }} for more than 1 minute."
