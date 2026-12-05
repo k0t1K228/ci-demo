@@ -28,3 +28,80 @@
         name: deploy
         groups: docker
         append: true
+
+- name: Deploy ci-demo stack
+  hosts: servers
+  become: true
+  tasks:
+    - name: Create stack directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: deploy
+        group: deploy
+        mode: "0755"
+      loop:
+        - "{{ stack_dir }}"
+        - "{{ stack_dir }}/alertmanager"
+
+    - name: Copy compose file
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../docker-compose.yml"
+        dest: "{{ stack_dir }}/docker-compose.yml"
+        owner: deploy
+        group: deploy
+        mode: "0644"
+
+    - name: Copy Prometheus configuration
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../prometheus/"
+        dest: "{{ stack_dir }}/prometheus/"
+        owner: deploy
+        group: deploy
+        mode: "0644"
+        directory_mode: "0755"
+      notify: Restart monitoring
+
+    - name: Copy Grafana provisioning and dashboards
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../grafana/"
+        dest: "{{ stack_dir }}/grafana/"
+        owner: deploy
+        group: deploy
+        mode: "0644"
+        directory_mode: "0755"
+      notify: Restart monitoring
+
+    - name: Render Alertmanager configuration with chat id
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../alertmanager/alertmanager.yml.example') | regex_replace('123456789', telegram_chat_id | string) }}"
+        dest: "{{ stack_dir }}/alertmanager/alertmanager.yml"
+        owner: "65534"
+        group: "65534"
+        mode: "0600"
+      notify: Restart monitoring
+
+    - name: Install Telegram bot token
+      ansible.builtin.copy:
+        content: "{{ telegram_bot_token }}"
+        dest: "{{ stack_dir }}/alertmanager/telegram_token"
+        owner: "65534"
+        group: "65534"
+        mode: "0600"
+      no_log: true
+      notify: Restart monitoring
+
+    - name: Start the stack
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        state: present
+
+  handlers:
+    - name: Restart monitoring
+      community.docker.docker_compose_v2:
+        project_src: "{{ stack_dir }}"
+        services:
+          - prometheus
+          - alertmanager
+          - grafana
+        state: restarted
