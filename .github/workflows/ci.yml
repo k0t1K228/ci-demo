@@ -94,3 +94,30 @@ jobs:
 
       - name: Validate docker-compose file
         run: docker compose config --quiet
+
+  update-gitops:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout GitOps repository
+        uses: actions/checkout@v7
+        with:
+          repository: k0t1K228/k8s-demo
+          token: ${{ secrets.K8S_DEMO_TOKEN }}
+          path: k8s-demo
+
+      - name: Update image tag
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          cd k8s-demo
+          sed -i "s|^  tag: .*|  tag: \"${VERSION}\"|" releases/ci-demo.yaml
+          git config user.name "ci-demo-bot"
+          git config user.email "ci-demo-bot@users.noreply.github.com"
+          git add releases/ci-demo.yaml
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Deploy ci-demo ${VERSION} (ci-demo@${GITHUB_SHA::7})"
+          git push
