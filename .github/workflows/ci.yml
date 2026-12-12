@@ -10,9 +10,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.14"
           cache: pip
@@ -34,8 +34,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write   # OIDC-токен для keyless-подписи
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set image name
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
@@ -72,10 +73,38 @@ jobs:
       - name: Push image
         run: docker push --all-tags "$IMAGE"
 
+      - name: Resolve image digest
+        run: |
+          DIGEST=$(docker buildx imagetools inspect "$IMAGE:${GITHUB_SHA}" | awk '/^Digest:/ {print $2}')
+          test -n "$DIGEST"
+          echo "IMAGE_DIGEST=$DIGEST" >> "$GITHUB_ENV"
+          echo "$IMAGE@$DIGEST"
+
+      - name: SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: ${{ env.IMAGE }}@${{ env.IMAGE_DIGEST }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+
+      - uses: sigstore/cosign-installer@v4
+
+      - name: Sign and attest
+        run: |
+          cosign sign --yes "$IMAGE@$IMAGE_DIGEST"
+          cosign attest --yes --type spdxjson \
+            --predicate sbom.spdx.json "$IMAGE@$IMAGE_DIGEST"
+
+      - name: Verify
+        run: |
+          cosign verify "$IMAGE@$IMAGE_DIGEST" \
+            --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/\.github/workflows/ci\.yml@refs/(heads/main|tags/v.+)$" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
   validate-configs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Validate Prometheus config and alert rules
         run: |
@@ -101,7 +130,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout GitOps repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: k0t1K228/k8s-demo
           token: ${{ secrets.K8S_DEMO_TOKEN }}
