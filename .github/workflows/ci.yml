@@ -31,6 +31,8 @@ jobs:
     needs: test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -74,10 +76,12 @@ jobs:
         run: docker push --all-tags "$IMAGE"
 
       - name: Resolve image digest
+        id: digest
         run: |
           DIGEST=$(docker buildx imagetools inspect "$IMAGE:${GITHUB_SHA}" | awk '/^Digest:/ {print $2}')
           test -n "$DIGEST"
           echo "IMAGE_DIGEST=$DIGEST" >> "$GITHUB_ENV"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
           echo "$IMAGE@$DIGEST"
 
       - name: SBOM
@@ -137,10 +141,13 @@ jobs:
           path: k8s-demo
 
       - name: Update image tag
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          test -n "$DIGEST"
           cd k8s-demo
-          sed -i "s|^  tag: .*|  tag: \"${VERSION}\"|" releases/ci-demo.yaml
+          sed -i "s|^  tag: .*|  tag: \"${VERSION}@${DIGEST}\"|" releases/ci-demo.yaml
           git config user.name "ci-demo-bot"
           git config user.email "ci-demo-bot@users.noreply.github.com"
           git add releases/ci-demo.yaml
