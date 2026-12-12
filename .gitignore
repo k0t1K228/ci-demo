@@ -5,3 +5,4 @@ __pycache__/
 alertmanager/telegram_token
 alertmanager/alertmanager.yml
 infra/.vault_pass
+.env
