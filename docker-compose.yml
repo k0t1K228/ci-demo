@@ -1,21 +1,10 @@
 services:
   app:
-    image: ghcr.io/k0t1k228/ci-demo:latest
+    # APP_IMAGE записывает scripts/verified-update.sh после проверки подписи
+    image: ${APP_IMAGE:-ghcr.io/k0t1k228/ci-demo:latest}
     ports:
       - "8000:8000"
     restart: unless-stopped
-    labels:
-      - com.centurylinklabs.watchtower.enable=true
-
-  watchtower:
-    image: nickfedor/watchtower:latest
-    restart: unless-stopped
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      - WATCHTOWER_LABEL_ENABLE=true
-      - WATCHTOWER_POLL_INTERVAL=60
-      - WATCHTOWER_CLEANUP=true
 
   prometheus:
     image: prom/prometheus:latest

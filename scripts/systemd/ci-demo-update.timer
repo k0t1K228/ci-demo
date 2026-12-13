@@ -1,0 +1,9 @@
+[Unit]
+Description=Periodic verified update of the ci-demo app
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

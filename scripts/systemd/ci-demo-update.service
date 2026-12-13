@@ -1,0 +1,7 @@
+[Unit]
+Description=Verified update of the ci-demo app (cosign)
+
+[Service]
+Type=oneshot
+Environment=STACK_DIR=@STACK_DIR@
+ExecStart=@STACK_DIR@/scripts/verified-update.sh
