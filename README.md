@@ -13,23 +13,65 @@ git push / git tag vX.Y.Z
 GitHub Actions
   ├─ test:              ruff (линтер) + pytest
   ├─ validate-configs:  promtool / amtool / docker compose config
-  └─ build:             docker build → Trivy scan → push в GHCR
+  └─ build:             docker build → Trivy scan → push в GHCR → SBOM + подпись cosign
                                                       │
                                                       ▼
 Машина с контейнерами (docker compose)      ghcr.io/k0t1k228/ci-demo
   ├─ app            приложение, отдаёт /metrics
-  ├─ watchtower     раз в минуту проверяет GHCR и обновляет app
   ├─ prometheus     собирает метрики, считает правила алертов
   ├─ alertmanager   отправляет алерты в Telegram
   └─ grafana        дашборд (создаётся из файлов репозитория)
 ```
+
+Обновляет `app` не compose-сервис, а скрипт с проверкой подписи по таймеру (см. «Обновление образа на машине со стеком»).
 
 ## Образы и версии
 
 - Пуш в `main`: образ с тегами `latest` и хэш коммита, `/version` показывает `main-<хэш>`.
 - Git-тег `vX.Y.Z`: образ с тегом `X.Y.Z`, `/version` показывает `X.Y.Z`.
 - Перед публикацией Trivy проверяет образ на HIGH/CRITICAL уязвимости, для которых уже есть исправление. Если они найдены, образ не публикуется.
-- Откат: в `docker-compose.yml` замените `latest` на нужную версию (например, `ci-demo:0.1.0`) и выполните `docker compose up -d`. Закреплённый тег Watchtower не меняет.
+- Откат: остановите таймер (`systemctl --user stop ci-demo-update.timer`) и выполните `TAG=0.5.0 ./scripts/verified-update.sh`. Скрипт проверит подпись версии и закрепит её digest в `.env`. Откатиться можно только на подписанные версии (с 0.5.0). Чтобы снова идти за `main`, запустите таймер: `systemctl --user start ci-demo-update.timer`.
+
+## Подпись образов
+
+Job `build` после публикации образа в GHCR делает следующее (идентичность подписи берётся из OIDC-токена workflow, ключей в репозитории нет):
+
+1. Строит SBOM (SPDX) через Syft.
+2. Подписывает образ и прикладывает SBOM как аттестацию (Cosign, keyless).
+3. Проверяет подпись командой `cosign verify`; если проверка не прошла, сборка падает.
+
+Проверить подпись любого образа можно так:
+
+```bash
+cosign verify ghcr.io/k0t1k228/ci-demo:<версия> \
+  --certificate-identity-regexp '^https://github.com/k0t1K228/ci-demo/\.github/workflows/ci\.yml@refs/(heads/main|tags/v.+)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+В Kubernetes неподписанные образы `ci-demo` блокирует политика Kyverno (репозиторий [supply-chain-demo](https://github.com/k0t1K228/supply-chain-demo), раздел политик). Там принимаются только релизные теги `v*`.
+
+## Обновление образа на машине со стеком
+
+Образ `app` обновляет `scripts/verified-update.sh` по таймеру systemd (раз в 5 минут). Скрипт:
+
+1. проверяет через `cosign verify`, что `ghcr.io/k0t1k228/ci-demo:latest` подписан workflow `ci.yml` этого репозитория (ветка `main` или тег `v*`);
+2. берёт digest из проверенной подписи и скачивает образ именно по нему;
+3. записывает его в `.env` (`APP_IMAGE=...@sha256:...`) и пересоздаёт только сервис `app`.
+
+Если подписи нет или нет сети, ничего не меняется и продолжает работать прежняя версия. Хост идёт за сборками `main`, а кластер Kubernetes только за релизными тегами: это осознанное различие.
+
+Установка таймера (пользовательский systemd):
+
+```bash
+mkdir -p ~/.config/systemd/user
+for u in service timer; do
+  sed "s|@STACK_DIR@|$PWD|g" scripts/systemd/ci-demo-update.$u > ~/.config/systemd/user/ci-demo-update.$u
+done
+systemctl --user daemon-reload
+systemctl --user enable --now ci-demo-update.timer
+```
+
+Без `.env` (то есть до первого запуска скрипта) compose использует `latest` без проверки подписи.
 
 ## Приложение
 
@@ -113,7 +155,7 @@ curl -XPOST localhost:9093/api/v2/alerts -H 'Content-Type: application/json' \
 app/                          приложение FastAPI
 tests/                        тесты pytest
 Dockerfile                    сборка образа
-docker-compose.yml            app + watchtower + prometheus + alertmanager + grafana
+docker-compose.yml            app + prometheus + alertmanager + grafana
 prometheus/                   конфиг Prometheus и правила алертов
 alertmanager/                 шаблон конфига Alertmanager (секреты не в git)
 grafana/                      источник данных и дашборд
@@ -136,7 +178,7 @@ infra/                        Ansible: подготовка сервера и д
    ansible-playbook site.yml
    ```
 
-Повторный запуск безопасен: если сервер уже в нужном состоянии, ничего не меняется. Мониторинг перезапускается только при изменении конфигов. Образ приложения обновляет Watchtower, а не Ansible.
+Повторный запуск безопасен: если сервер уже в нужном состоянии, ничего не меняется. Мониторинг перезапускается только при изменении конфигов. Образ приложения обновляет `scripts/verified-update.sh`, а не Ansible; установку скрипта и таймера на сервер Ansible пока не выполняет (см. «Обновление образа»).
 
 Чтобы использовать свои секреты, создайте `infra/group_vars/all/vault.yml` с переменными `telegram_bot_token` и `telegram_chat_id` и зашифруйте его командой `ansible-vault encrypt`.
 
