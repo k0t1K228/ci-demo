@@ -114,7 +114,7 @@ jobs:
         run: |
           docker run --rm --entrypoint promtool \
             -v "$PWD/prometheus:/etc/prometheus:ro" \
-            prom/prometheus:latest check config /etc/prometheus/prometheus.yml
+            quay.io/prometheus/prometheus:v3.16.0 check config /etc/prometheus/prometheus.yml
 
       - name: Validate Alertmanager config template
         run: |
@@ -123,7 +123,7 @@ jobs:
           touch amcheck/telegram_token
           docker run --rm --entrypoint amtool \
             -v "$PWD/amcheck:/etc/alertmanager:ro" \
-            prom/alertmanager:latest check-config /etc/alertmanager/alertmanager.yml
+            quay.io/prometheus/alertmanager:v0.35.1 check-config /etc/alertmanager/alertmanager.yml
 
       - name: Validate docker-compose file
         run: docker compose config --quiet
